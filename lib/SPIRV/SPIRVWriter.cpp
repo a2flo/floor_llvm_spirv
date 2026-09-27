@@ -2601,8 +2601,22 @@ LLVMToSPIRVBase::transValueWithoutDecoration(Value *V, SPIRVBasicBlock *BB,
     }
 
     assert(!common_non_const_type || (common_non_const_type == Phi->getType()));
-    return mapValue(
+    auto phi_inst = mapValue(
         V, BM->addPhiInst(IncomingPairs[0]->getType(), IncomingPairs, BB));
+
+    // add NonUniform on OpPHI between pointers (if SSBO/image)
+    // NOTE/TODO: shouldn't really be necessary, but fixes RADV issues
+    if (phi_inst->getType()->isTypePointer() &&
+        SrcLang == spv::SourceLanguageGLSL) {
+      const auto storage_class = phi_inst->getType()->getPointerStorageClass();
+      if (storage_class == spv::StorageClassPhysicalStorageBuffer ||
+          storage_class == spv::StorageClassStorageBuffer ||
+          storage_class == spv::StorageClassImage) {
+        phi_inst->addDecorate(DecorationNonUniform);
+      }
+    }
+
+    return phi_inst;
   }
 
   if (auto Ext = dyn_cast<ExtractValueInst>(V)) {
@@ -6653,9 +6667,10 @@ void LLVMToSPIRVBase::transFunction(Function *F) {
                 llvm::Value *idx_list[]{
                     llvm::ConstantInt::get(llvm::Type::getInt32Ty(*Ctx), 0),
                 };
+                auto insert_point = &*F->begin()->begin();
                 auto zero_gep = GetElementPtrInst::CreateInBounds(
                     GV->getType()->getScalarType()->getPointerElementType(), GV,
-                    idx_list, "", instr);
+                    idx_list, "zero_gep", insert_point);
                 zero_gep->setDebugLoc(instr->getDebugLoc());
 
                 // replace all uses in the instruction
