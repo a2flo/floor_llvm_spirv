@@ -5134,6 +5134,17 @@ SPIRVValue *LLVMToSPIRVBase::transDirectCallInst(CallInst *CI,
                          : mesh.primitive_data[location],
           {idx}, BB, true);
       return BM->addStoreInst(gep, data, {}, BB);
+    } else if (MangledName.startswith("floor.fractional.")) {
+      auto arg = transValue(CI->getArgOperand(0), BB);
+      if (!arg->getType()->isTypeFloat() ||
+          MangledName != "floor.fractional.f32") {
+        errs() << "fractional only allowed on 32-bit float types: "
+               << MangledName
+               << ", is-arg-float: " << arg->getType()->isTypeFloat() << "\n";
+        return nullptr;
+      }
+      return BM->addExtInst(arg->getType(), BM->getExtInstSetId(SPIRVEIS_GLSL),
+                            GLSLLIB::Fract, getVec(arg), BB);
     }
     errs() << "unhandled floor func: " << MangledName << "\n";
     errs().flush();
