@@ -5145,6 +5145,44 @@ SPIRVValue *LLVMToSPIRVBase::transDirectCallInst(CallInst *CI,
       }
       return BM->addExtInst(arg->getType(), BM->getExtInstSetId(SPIRVEIS_GLSL),
                             GLSLLIB::Fract, getVec(arg), BB);
+    } else if (MangledName.startswith("floor.clamp.")) {
+      auto args = transValue(getArguments(CI), BB);
+      if (args.size() != 3) {
+        errs() << "invalid arg count for clamp call: " << MangledName << "\n";
+        return nullptr;
+      }
+      if (MangledName.startswith("floor.clamp.s")) {
+        for (auto &&arg : args) {
+          arg = force_int_value(arg, BB, BM);
+        }
+        return BM->addExtInst(args[0]->getType(),
+                              BM->getExtInstSetId(SPIRVEIS_GLSL),
+                              GLSLLIB::SClamp, args, BB);
+      } else if (MangledName.startswith("floor.clamp.u")) {
+        for (auto &&arg : args) {
+          arg = force_uint_value(arg, BB, BM);
+        }
+        return BM->addExtInst(args[0]->getType(),
+                              BM->getExtInstSetId(SPIRVEIS_GLSL),
+                              GLSLLIB::UClamp, args, BB);
+      } else if (MangledName.startswith("floor.clamp.f")) {
+        return BM->addExtInst(args[0]->getType(),
+                              BM->getExtInstSetId(SPIRVEIS_GLSL),
+                              GLSLLIB::FClamp, args, BB);
+      } else {
+        errs() << "invalid type in clamp call: " << MangledName << "\n";
+        return nullptr;
+      }
+    } else if (MangledName.startswith("floor.interpolate.f")) {
+      auto args = transValue(getArguments(CI), BB);
+      if (args.size() != 3) {
+        errs() << "invalid arg count for interpolate call: " << MangledName
+               << "\n";
+        return nullptr;
+      }
+      return BM->addExtInst(args[0]->getType(),
+                            BM->getExtInstSetId(SPIRVEIS_GLSL), GLSLLIB::FMix,
+                            args, BB);
     }
     errs() << "unhandled floor func: " << MangledName << "\n";
     errs().flush();
